@@ -1,6 +1,7 @@
 
 const API_URL = "https://corrida-hcgm.onrender.com/api";
-const INSCRICOES_ENCERRADAS = true;
+const INSCRICOES_ENCERRAM_EM = new Date("2026-12-18T00:00:00-03:00");
+const inscricoesEncerradas = () => Date.now() >= INSCRICOES_ENCERRAM_EM.getTime();
 
 const CONFIG = {
   kits: [
@@ -75,7 +76,7 @@ function renderKits() {
           ${
             soldOut
               ? '<span class="btn btn-sold-out" aria-disabled="true">ESGOTADO</span>'
-              : '<span class="btn btn-sold-out" aria-disabled="true">INSCRIÇÕES ENCERRADAS</span>'
+              : '<a class="btn btn-primary" href="#inscricao">QUERO ESTE KIT</a>'
           }
         </article>
       `;
@@ -89,7 +90,8 @@ function participant() {
     mode: "Corrida",
     distance: "2,5 km",
     kitId: "basico",
-    shirt: ""
+    shirt: "",
+    gender: ""
   };
 }
 
@@ -115,6 +117,15 @@ function renderParticipants() {
           <label>
             WhatsApp
             <input data-field="whatsapp" value="${esc(p.whatsapp)}" required>
+          </label>
+
+          <label>
+            Sexo
+            <select data-field="gender" required>
+              <option value="">Selecione</option>
+              <option value="Masculino" ${p.gender === "Masculino" ? "selected" : ""}>Masculino</option>
+              <option value="Feminino" ${p.gender === "Feminino" ? "selected" : ""}>Feminino</option>
+            </select>
           </label>
 
           <label>
@@ -173,7 +184,7 @@ function renderParticipants() {
   });
 
   // Bloqueia todos os campos de inscrição após o encerramento.
-  if (INSCRICOES_ENCERRADAS) {
+  if (inscricoesEncerradas()) {
     c.querySelectorAll("input, select, button").forEach(el => {
       el.disabled = true;
     });
@@ -183,7 +194,7 @@ function renderParticipants() {
 }
 
 function changeParticipant(e) {
-  if (INSCRICOES_ENCERRADAS) return;
+  if (inscricoesEncerradas()) return;
 
   const card = e.currentTarget;
   const i = +card.dataset.index;
@@ -218,7 +229,7 @@ function updateSummary() {
 }
 
 function qty(d) {
-  if (INSCRICOES_ENCERRADAS) return;
+  if (inscricoesEncerradas()) return;
 
   const n = Math.max(1, Math.min(20, state.participants.length + d));
 
@@ -236,9 +247,9 @@ function qty(d) {
 async function createPayment(e) {
   e.preventDefault();
 
-  if (INSCRICOES_ENCERRADAS) {
+  if (inscricoesEncerradas()) {
     document.getElementById("formMessage").textContent =
-      "As inscrições para a Corrida Beneficente foram encerradas em 26/11/2026.";
+      "As inscrições para a Corrida Beneficente foram encerradas em 17/12/2026.";
     return;
   }
 
@@ -324,7 +335,7 @@ function startCountdown(t) {
         "Esta cobrança expirou.";
 
       // Não oferece novo PIX após o encerramento das inscrições.
-      if (!INSCRICOES_ENCERRADAS) {
+      if (!inscricoesEncerradas()) {
         document.getElementById("newPixBtn").classList.remove("hidden");
       }
     }
@@ -360,9 +371,9 @@ function startPolling() {
 }
 
 async function newPix() {
-  if (INSCRICOES_ENCERRADAS) {
+  if (inscricoesEncerradas()) {
     document.getElementById("paymentMessage").textContent =
-      "O prazo para gerar novos pagamentos PIX foi encerrado em 26/11/2026.";
+      "O prazo para gerar novos pagamentos PIX foi encerrado em 17/12/2026.";
     document.getElementById("newPixBtn").classList.add("hidden");
     return;
   }
@@ -408,7 +419,7 @@ document.addEventListener("DOMContentLoaded", () => {
   form.onsubmit = createPayment;
   newPixBtn.onclick = newPix;
 
-  if (INSCRICOES_ENCERRADAS) {
+  if (inscricoesEncerradas()) {
     // Desativa os controles de novas inscrições.
     form.querySelectorAll("input, select, textarea, button").forEach(el => {
       el.disabled = true;

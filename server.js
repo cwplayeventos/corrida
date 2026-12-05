@@ -16,8 +16,15 @@ const PORT = process.env.PORT || 3000;
 const INSCRICOES_ENCERRAM_EM =
   new Date("2026-12-18T00:00:00-03:00");
 
+const KIT_COMPLETO_ENCERRA_EM =
+  new Date("2026-12-15T00:00:00-03:00");
+
 function inscricoesEncerradas() {
   return Date.now() >= INSCRICOES_ENCERRAM_EM.getTime();
+}
+
+function kitCompletoEsgotado() {
+  return Date.now() >= KIT_COMPLETO_ENCERRA_EM.getTime();
 }
 
 
@@ -852,12 +859,15 @@ app.post(
           })
         );
 
-/* BLOQUEIO DO KIT COMPLETO ESGOTADO */
+/* BLOQUEIO AUTOMÁTICO DO KIT COMPLETO A PARTIR DE 15/12/2026 */
 
-if (normalized.some(participant => participant.kitId === "completo")) {
+if (
+  kitCompletoEsgotado() &&
+  normalized.some(participant => participant.kitId === "completo")
+) {
   return res.status(400).json({
     success: false,
-    message: "O Kit Completo está esgotado e não aceita novas inscrições."
+    message: "O Kit Completo está esgotado desde 15/12/2026. Selecione outro kit."
   });
 }
 

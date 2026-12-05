@@ -365,7 +365,7 @@ async function appendRegistration(
       process.env.GOOGLE_SHEET_ID,
 
     range:
-      "Participantes!A:J",
+      "Participantes!A:K",
 
     valueInputOption:
       "USER_ENTERED",

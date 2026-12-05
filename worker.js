@@ -334,7 +334,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
     try {
       if (url.pathname === "/api/health" && request.method === "GET") {
-        return json({ ok: true, service: "guerreiros-baca", version: API_VERSION, mercadopago: String(env.MERCADOPAGO_SANDBOX || "true").toLowerCase() === "true" ? "sandbox" : "production" });
+        return json({ ok: true, service: "guerreiros-baca", version: API_VERSION, mercadopago: String(env.MERCADOPAGO_SANDBOX || "true").toLowerCase() === "true" ? "sandbox" : "production", diagnostics: { mercadopagoTokenConfigured: Boolean(env.MERCADOPAGO_ACCESS_TOKEN), googleEmailConfigured: Boolean(env.GOOGLE_SERVICE_ACCOUNT_EMAIL), googlePrivateKeyConfigured: Boolean(env.GOOGLE_PRIVATE_KEY), googleSheetIdConfigured: Boolean(env.GOOGLE_SHEET_ID) } });
       }
       if (url.pathname === "/api/registrations" && request.method === "POST") {
         return await createRegistration(request, env);

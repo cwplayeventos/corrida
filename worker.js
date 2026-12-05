@@ -186,8 +186,16 @@ async function mpRequest(env, path, options = {}) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const detail = data.message || data.error || data.cause?.[0]?.description || response.status;
-    throw new Error("Mercado Pago: " + detail);
+    const causes = Array.isArray(data.cause)
+      ? data.cause.map(item => item?.description || item?.code || JSON.stringify(item)).filter(Boolean).join("; ")
+      : "";
+    const detail = [
+      data.message,
+      data.error,
+      data.status_detail,
+      causes
+    ].filter(Boolean).join(" | ") || JSON.stringify(data) || String(response.status);
+    throw new Error("Mercado Pago HTTP " + response.status + ": " + detail);
   }
   return data;
 }

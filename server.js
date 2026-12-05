@@ -11,10 +11,10 @@ const PORT = process.env.PORT || 3000;
 
 
 /* PRAZO DE INSCRIÇÕES
-   26/11/2026 às 23:59:59 - Brasília
+   17/12/2026 às 23:59:59 - Brasília
 */
 const INSCRICOES_ENCERRAM_EM =
-  new Date("2026-11-27T00:00:00-03:00");
+  new Date("2026-12-18T00:00:00-03:00");
 
 function inscricoesEncerradas() {
   return Date.now() >= INSCRICOES_ENCERRAM_EM.getTime();
@@ -393,7 +393,9 @@ async function appendRegistration(
 
           kits[participant.kitId].price,
 
-          "PENDENTE"
+          "PENDENTE",
+
+          participant.gender
 
         ])
 
@@ -774,7 +776,7 @@ app.post(
         return res.status(403).json({
           success: false,
           message:
-            "As inscrições para a Corrida Beneficente foram encerradas em 26/11/2026."
+            "As inscrições para a Corrida Beneficente foram encerradas em 17/12/2026."
         });
       }
 
@@ -832,6 +834,9 @@ app.post(
             whatsapp:
               clean(participant.whatsapp),
 
+            gender:
+              clean(participant.gender),
+
             mode:
               clean(participant.mode),
 
@@ -866,6 +871,7 @@ if (normalized.some(participant => participant.kitId === "completo")) {
           participant =>
             !participant.name ||
             !participant.whatsapp ||
+            !["Masculino", "Feminino"].includes(participant.gender) ||
             !participant.mode ||
             !participant.distance ||
             !participant.kitId
@@ -1190,7 +1196,7 @@ app.post(
         return res.status(403).json({
           success: false,
           message:
-            "O prazo para gerar pagamentos PIX foi encerrado em 26/11/2026."
+            "O prazo para gerar pagamentos PIX foi encerrado em 17/12/2026."
         });
       }
 

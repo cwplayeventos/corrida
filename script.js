@@ -1,5 +1,5 @@
 
-const API_URL = "https://corrida-hcgm.onrender.com/api";
+const API_URL = "https://6913aead-corrida.cwplayeventos.workers.dev/api";
 const INSCRICOES_ENCERRAM_EM = new Date("2026-12-18T00:00:00-03:00");
 const KIT_COMPLETO_ENCERRA_EM = new Date("2026-12-15T00:00:00-03:00");
 const inscricoesEncerradas = () => Date.now() >= INSCRICOES_ENCERRAM_EM.getTime();

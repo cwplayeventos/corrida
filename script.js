@@ -1,7 +1,9 @@
 
 const API_URL = "https://corrida-hcgm.onrender.com/api";
 const INSCRICOES_ENCERRAM_EM = new Date("2026-12-18T00:00:00-03:00");
+const KIT_COMPLETO_ENCERRA_EM = new Date("2026-12-15T00:00:00-03:00");
 const inscricoesEncerradas = () => Date.now() >= INSCRICOES_ENCERRAM_EM.getTime();
+const kitCompletoEsgotado = () => Date.now() >= KIT_COMPLETO_ENCERRA_EM.getTime();
 
 const CONFIG = {
   kits: [
@@ -60,7 +62,7 @@ const esc = v =>
 function renderKits() {
   document.getElementById("kitCards").innerHTML =
     CONFIG.kits.map((k, i) => {
-      const soldOut = k.id === "completo";
+      const soldOut = k.id === "completo" && kitCompletoEsgotado();
 
       return `
         <article class="kit-card ${i === 2 ? "featured" : ""} ${soldOut ? "sold-out" : ""}">
@@ -156,9 +158,9 @@ function renderParticipants() {
                 <option
                   value="${k2.id}"
                   ${p.kitId === k2.id ? "selected" : ""}
-                  ${k2.id === "completo" ? "disabled" : ""}
+                  ${k2.id === "completo" && kitCompletoEsgotado() ? "disabled" : ""}
                 >
-                  ${k2.name} — ${money(k2.price)}${k2.id === "completo" ? " — ESGOTADO" : ""}
+                  ${k2.name} — ${money(k2.price)}${k2.id === "completo" && kitCompletoEsgotado() ? " — ESGOTADO" : ""}
                 </option>
               `).join("")}
             </select>
@@ -257,9 +259,9 @@ async function createPayment(e) {
 
   if (!form.reportValidity()) return;
 
-  if (state.participants.some(p => p.kitId === "completo")) {
+  if (kitCompletoEsgotado() && state.participants.some(p => p.kitId === "completo")) {
     document.getElementById("formMessage").textContent =
-      "O Kit Completo está esgotado. Selecione outro kit.";
+      "O Kit Completo está esgotado desde 15/12/2026. Selecione outro kit.";
     return;
   }
 
@@ -434,6 +436,25 @@ document.addEventListener("DOMContentLoaded", () => {
     // O botão de novo PIX não deve aparecer após o encerramento.
     newPixBtn.classList.add("hidden");
   }
+
+  // Atualiza a disponibilidade se a página continuar aberta durante a virada do prazo.
+  setInterval(() => {
+    if (!kitCompletoEsgotado()) return;
+    let changed = false;
+    state.participants.forEach(p => {
+      if (p.kitId === "completo") {
+        p.kitId = "basico";
+        p.shirt = "";
+        changed = true;
+      }
+    });
+    renderKits();
+    if (changed) renderParticipants();
+    document.querySelectorAll('[data-field="kitId"] option[value="completo"]').forEach(option => {
+      option.disabled = true;
+      option.textContent = "Kit Completo — R$ 69,90 — ESGOTADO";
+    });
+  }, 15000);
 
   document.getElementById("copyPix").onclick = async () => {
     await navigator.clipboard.writeText(

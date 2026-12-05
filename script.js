@@ -1,6 +1,9 @@
 
 const API_URL = "https://corrida-hcgm.onrender.com/api";
-const INSCRICOES_ENCERRADAS = true;
+const INSCRICOES_ENCERRAM_EM = new Date("2026-12-18T00:00:00-03:00");
+const KIT_COMPLETO_ENCERRA_EM = new Date("2026-12-15T00:00:00-03:00");
+const inscricoesEncerradas = () => Date.now() >= INSCRICOES_ENCERRAM_EM.getTime();
+const kitCompletoEsgotado = () => Date.now() >= KIT_COMPLETO_ENCERRA_EM.getTime();
 
 const CONFIG = {
   kits: [
@@ -59,7 +62,7 @@ const esc = v =>
 function renderKits() {
   document.getElementById("kitCards").innerHTML =
     CONFIG.kits.map((k, i) => {
-      const soldOut = k.id === "completo";
+      const soldOut = k.id === "completo" && kitCompletoEsgotado();
 
       return `
         <article class="kit-card ${i === 2 ? "featured" : ""} ${soldOut ? "sold-out" : ""}">
@@ -75,7 +78,7 @@ function renderKits() {
           ${
             soldOut
               ? '<span class="btn btn-sold-out" aria-disabled="true">ESGOTADO</span>'
-              : '<span class="btn btn-sold-out" aria-disabled="true">INSCRIÇÕES ENCERRADAS</span>'
+              : '<a class="btn btn-primary" href="#inscricao">QUERO ESTE KIT</a>'
           }
         </article>
       `;
@@ -89,7 +92,8 @@ function participant() {
     mode: "Corrida",
     distance: "2,5 km",
     kitId: "basico",
-    shirt: ""
+    shirt: "",
+    gender: ""
   };
 }
 
@@ -115,6 +119,15 @@ function renderParticipants() {
           <label>
             WhatsApp
             <input data-field="whatsapp" value="${esc(p.whatsapp)}" required>
+          </label>
+
+          <label>
+            Sexo
+            <select data-field="gender" required>
+              <option value="">Selecione</option>
+              <option value="Masculino" ${p.gender === "Masculino" ? "selected" : ""}>Masculino</option>
+              <option value="Feminino" ${p.gender === "Feminino" ? "selected" : ""}>Feminino</option>
+            </select>
           </label>
 
           <label>
@@ -145,9 +158,9 @@ function renderParticipants() {
                 <option
                   value="${k2.id}"
                   ${p.kitId === k2.id ? "selected" : ""}
-                  ${k2.id === "completo" ? "disabled" : ""}
+                  ${k2.id === "completo" && kitCompletoEsgotado() ? "disabled" : ""}
                 >
-                  ${k2.name} — ${money(k2.price)}${k2.id === "completo" ? " — ESGOTADO" : ""}
+                  ${k2.name} — ${money(k2.price)}${k2.id === "completo" && kitCompletoEsgotado() ? " — ESGOTADO" : ""}
                 </option>
               `).join("")}
             </select>
@@ -173,7 +186,7 @@ function renderParticipants() {
   });
 
   // Bloqueia todos os campos de inscrição após o encerramento.
-  if (INSCRICOES_ENCERRADAS) {
+  if (inscricoesEncerradas()) {
     c.querySelectorAll("input, select, button").forEach(el => {
       el.disabled = true;
     });
@@ -183,7 +196,7 @@ function renderParticipants() {
 }
 
 function changeParticipant(e) {
-  if (INSCRICOES_ENCERRADAS) return;
+  if (inscricoesEncerradas()) return;
 
   const card = e.currentTarget;
   const i = +card.dataset.index;
@@ -218,7 +231,7 @@ function updateSummary() {
 }
 
 function qty(d) {
-  if (INSCRICOES_ENCERRADAS) return;
+  if (inscricoesEncerradas()) return;
 
   const n = Math.max(1, Math.min(20, state.participants.length + d));
 
@@ -236,9 +249,9 @@ function qty(d) {
 async function createPayment(e) {
   e.preventDefault();
 
-  if (INSCRICOES_ENCERRADAS) {
+  if (inscricoesEncerradas()) {
     document.getElementById("formMessage").textContent =
-      "As inscrições para a Corrida Beneficente foram encerradas em 26/11/2026.";
+      "As inscrições para a Corrida Beneficente foram encerradas em 17/12/2026.";
     return;
   }
 
@@ -246,9 +259,9 @@ async function createPayment(e) {
 
   if (!form.reportValidity()) return;
 
-  if (state.participants.some(p => p.kitId === "completo")) {
+  if (kitCompletoEsgotado() && state.participants.some(p => p.kitId === "completo")) {
     document.getElementById("formMessage").textContent =
-      "O Kit Completo está esgotado. Selecione outro kit.";
+      "O Kit Completo está esgotado desde 15/12/2026. Selecione outro kit.";
     return;
   }
 
@@ -324,7 +337,7 @@ function startCountdown(t) {
         "Esta cobrança expirou.";
 
       // Não oferece novo PIX após o encerramento das inscrições.
-      if (!INSCRICOES_ENCERRADAS) {
+      if (!inscricoesEncerradas()) {
         document.getElementById("newPixBtn").classList.remove("hidden");
       }
     }
@@ -360,9 +373,9 @@ function startPolling() {
 }
 
 async function newPix() {
-  if (INSCRICOES_ENCERRADAS) {
+  if (inscricoesEncerradas()) {
     document.getElementById("paymentMessage").textContent =
-      "O prazo para gerar novos pagamentos PIX foi encerrado em 26/11/2026.";
+      "O prazo para gerar novos pagamentos PIX foi encerrado em 17/12/2026.";
     document.getElementById("newPixBtn").classList.add("hidden");
     return;
   }
@@ -408,7 +421,7 @@ document.addEventListener("DOMContentLoaded", () => {
   form.onsubmit = createPayment;
   newPixBtn.onclick = newPix;
 
-  if (INSCRICOES_ENCERRADAS) {
+  if (inscricoesEncerradas()) {
     // Desativa os controles de novas inscrições.
     form.querySelectorAll("input, select, textarea, button").forEach(el => {
       el.disabled = true;
@@ -423,6 +436,25 @@ document.addEventListener("DOMContentLoaded", () => {
     // O botão de novo PIX não deve aparecer após o encerramento.
     newPixBtn.classList.add("hidden");
   }
+
+  // Atualiza a disponibilidade se a página continuar aberta durante a virada do prazo.
+  setInterval(() => {
+    if (!kitCompletoEsgotado()) return;
+    let changed = false;
+    state.participants.forEach(p => {
+      if (p.kitId === "completo") {
+        p.kitId = "basico";
+        p.shirt = "";
+        changed = true;
+      }
+    });
+    renderKits();
+    if (changed) renderParticipants();
+    document.querySelectorAll('[data-field="kitId"] option[value="completo"]').forEach(option => {
+      option.disabled = true;
+      option.textContent = "Kit Completo — R$ 69,90 — ESGOTADO";
+    });
+  }, 15000);
 
   document.getElementById("copyPix").onclick = async () => {
     await navigator.clipboard.writeText(

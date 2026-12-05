@@ -1,0 +1,355 @@
+const API_VERSION = "1.0";
+const FRONTEND_ORIGIN = "https://cwplayeventos.github.io";
+const INSCRICOES_ENCERRAM_EM = new Date("2026-12-18T00:00:00-03:00");
+const KIT_COMPLETO_ENCERRA_EM = new Date("2026-12-15T00:00:00-03:00");
+
+const KITS = {
+  basico: { name: "Corrida / Caminhada", price: 19.90, shirt: false },
+  medalha: { name: "Com Medalha", price: 39.90, shirt: false },
+  completo: { name: "Kit Completo", price: 69.90, shirt: true }
+};
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": FRONTEND_ORIGIN,
+  "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, x-signature, x-request-id",
+  "Access-Control-Max-Age": "86400",
+  "Vary": "Origin"
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" }
+  });
+}
+
+function clean(value) {
+  return String(value ?? "").trim().replace(/[<>]/g, "");
+}
+
+function registrationId() {
+  return "GDB-" + Date.now().toString().slice(-8) + crypto.getRandomValues(new Uint32Array(1))[0].toString().slice(-2);
+}
+
+function brl(value) {
+  return Number(value).toFixed(2);
+}
+
+function inscricoesEncerradas() {
+  return Date.now() >= INSCRICOES_ENCERRAM_EM.getTime();
+}
+
+function kitCompletoEsgotado() {
+  return Date.now() >= KIT_COMPLETO_ENCERRA_EM.getTime();
+}
+
+function payerEmail(responsible, id, env) {
+  const supplied = clean(responsible?.email);
+  const sandbox = String(env.MERCADOPAGO_SANDBOX || "true").toLowerCase() === "true";
+  if (sandbox) {
+    if (supplied.toLowerCase().endsWith("@testuser.com")) return supplied;
+    return id.replace(/[^a-zA-Z0-9-]/g, "").toLowerCase() + "@testuser.com";
+  }
+  return supplied || "cwplayeventos@gmail.com";
+}
+
+function pemToBytes(pem) {
+  const body = pem.replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "")
+    .replace(/\s/g, "");
+  const binary = atob(body);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function base64url(input) {
+  const bytes = typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
+  let binary = "";
+  bytes.forEach(b => binary += String.fromCharCode(b));
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+async function googleAccessToken(env) {
+  if (!env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !env.GOOGLE_PRIVATE_KEY) {
+    throw new Error("Credenciais do Google Sheets não configuradas.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim = base64url(JSON.stringify({
+    iss: env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
+    scope: "https://www.googleapis.com/auth/spreadsheets",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600
+  }));
+  const unsigned = header + "." + claim;
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    pemToBytes(env.GOOGLE_PRIVATE_KEY.replace(/\\n/g, "\n")),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  const assertion = unsigned + "." + base64url(signature);
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion
+    })
+  });
+  const data = await response.json();
+  if (!response.ok || !data.access_token) throw new Error("Falha na autenticação do Google Sheets: " + (data.error_description || data.error || response.status));
+  return data.access_token;
+}
+
+async function sheetsRequest(env, path, options = {}) {
+  if (!env.GOOGLE_SHEET_ID) throw new Error("GOOGLE_SHEET_ID não configurado.");
+  const token = await googleAccessToken(env);
+  const response = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" +
+    encodeURIComponent(env.GOOGLE_SHEET_ID) + "/" + path, {
+    ...options,
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("Google Sheets: " + (data.error?.message || response.status));
+  return data;
+}
+
+async function sheetAppend(env, range, values) {
+  return sheetsRequest(env, "values/" + encodeURIComponent(range) + ":append?valueInputOption=USER_ENTERED", {
+    method: "POST",
+    body: JSON.stringify({ values })
+  });
+}
+
+async function sheetGet(env, range) {
+  const data = await sheetsRequest(env, "values/" + encodeURIComponent(range));
+  return data.values || [];
+}
+
+async function sheetUpdate(env, range, values) {
+  return sheetsRequest(env, "values/" + encodeURIComponent(range) + "?valueInputOption=USER_ENTERED", {
+    method: "PUT",
+    body: JSON.stringify({ values })
+  });
+}
+
+async function appendRegistration(env, registration, participants) {
+  const now = new Date().toISOString();
+  await sheetAppend(env, "Inscrições!A:J", [[
+    registration.id, now, registration.responsible.name,
+    registration.responsible.whatsapp, participants.length,
+    registration.total, "PENDENTE", registration.mpOrderId || "",
+    registration.pixId || "", now
+  ]]);
+  await sheetAppend(env, "Participantes!A:K", participants.map((p, i) => [
+    registration.id + "-" + String(i + 1).padStart(2, "0"),
+    registration.id, p.name, p.whatsapp, p.mode, p.distance,
+    KITS[p.kitId].name, p.shirt || "", KITS[p.kitId].price,
+    "PENDENTE", p.gender
+  ]));
+}
+
+async function updateRegistrationPaid(env, id, mpOrderId, status) {
+  const rows = await sheetGet(env, "Inscrições!A:J");
+  const index = rows.findIndex((row, i) => i > 0 && String(row[0]) === String(id));
+  if (index < 1) return;
+  await sheetUpdate(env, "Inscrições!G" + (index + 1) + ":J" + (index + 1), [[
+    status, mpOrderId || "", rows[index][8] || "", new Date().toISOString()
+  ]]);
+  const participants = await sheetGet(env, "Participantes!A:J");
+  for (let i = 1; i < participants.length; i++) {
+    if (String(participants[i][1]) === String(id)) {
+      await sheetUpdate(env, "Participantes!J" + (i + 1), [[status]]);
+    }
+  }
+}
+
+async function mpRequest(env, path, options = {}) {
+  if (!env.MERCADOPAGO_ACCESS_TOKEN) throw new Error("MERCADOPAGO_ACCESS_TOKEN não configurado.");
+  const response = await fetch("https://api.mercadopago.com" + path, {
+    ...options,
+    headers: {
+      Authorization: "Bearer " + env.MERCADOPAGO_ACCESS_TOKEN,
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = data.message || data.error || data.cause?.[0]?.description || response.status;
+    throw new Error("Mercado Pago: " + detail);
+  }
+  return data;
+}
+
+async function createMpOrder(env, id, total, responsible) {
+  const expirationMinutes = Number(env.PIX_EXPIRATION_MINUTES || 30);
+  if (!Number.isFinite(expirationMinutes) || expirationMinutes < 30) {
+    throw new Error("PIX_EXPIRATION_MINUTES deve ser no mínimo 30.");
+  }
+  const expires = new Date(Date.now() + expirationMinutes * 60000);
+  const order = await mpRequest(env, "/v1/orders", {
+    method: "POST",
+    headers: { "X-Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({
+      type: "online",
+      total_amount: brl(total),
+      external_reference: id,
+      processing_mode: "automatic",
+      transactions: {
+        payments: [{
+          amount: brl(total),
+          payment_method: { id: "pix", type: "bank_transfer" },
+          expiration_time: "PT" + expirationMinutes + "M"
+        }]
+      },
+      payer: { email: payerEmail(responsible, id, env) }
+    })
+  });
+  const payment = order?.transactions?.payments?.[0];
+  const method = payment?.payment_method;
+  if (!method?.qr_code || !method?.qr_code_base64) {
+    throw new Error("Mercado Pago não retornou os dados do Pix.");
+  }
+  return {
+    orderId: order.id,
+    paymentId: payment.id,
+    pixCode: method.qr_code,
+    qrCodeBase64: method.qr_code_base64,
+    expiresAt: expires.toISOString()
+  };
+}
+
+async function getOrder(env, id) {
+  return mpRequest(env, "/v1/orders/" + encodeURIComponent(id));
+}
+
+function isPaid(order) {
+  return order?.status === "processed" || order?.status === "approved" ||
+    order?.transactions?.payments?.some(p => p.status === "processed");
+}
+
+async function createRegistration(request, env) {
+  if (inscricoesEncerradas()) return json({ success: false, message: "As inscrições para a Corrida Beneficente foram encerradas em 17/12/2026." }, 403);
+  const body = await request.json();
+  const responsible = body?.responsible;
+  const participants = body?.participants;
+  if (!responsible?.name || !responsible?.whatsapp) throw new Error("Informe o responsável e o WhatsApp.");
+  if (!Array.isArray(participants) || participants.length < 1 || participants.length > 20) throw new Error("Quantidade de participantes inválida.");
+  const normalized = participants.map(p => ({
+    name: clean(p.name), whatsapp: clean(p.whatsapp), gender: clean(p.gender),
+    mode: clean(p.mode), distance: clean(p.distance), kitId: clean(p.kitId), shirt: clean(p.shirt)
+  }));
+  if (kitCompletoEsgotado() && normalized.some(p => p.kitId === "completo")) {
+    return json({ success: false, message: "O Kit Completo está esgotado desde 15/12/2026. Selecione outro kit." }, 400);
+  }
+  if (normalized.some(p =>
+    !p.name || !p.whatsapp ||
+    !["Masculino", "Feminino"].includes(p.gender) ||
+    !["Corrida", "Caminhada"].includes(p.mode) ||
+    !["2,5 km", "5 km"].includes(p.distance) ||
+    !KITS[p.kitId] ||
+    (KITS[p.kitId].shirt && !["PP", "P", "M", "G", "GG", "XGG"].includes(p.shirt))
+  )) throw new Error("Preencha todos os dados dos participantes.");
+  const total = normalized.reduce((sum, p) => sum + KITS[p.kitId].price, 0);
+  const id = registrationId();
+  const mp = await createMpOrder(env, id, total, { email: clean(responsible.email) });
+  const registration = {
+    id,
+    responsible: { name: clean(responsible.name), whatsapp: clean(responsible.whatsapp) },
+    total, mpOrderId: mp.orderId, pixId: mp.paymentId
+  };
+  await appendRegistration(env, registration, normalized);
+  return json({ success: true, registrationId: id, total, ...mp });
+}
+
+async function registrationStatus(id, env) {
+  const rows = await sheetGet(env, "Inscrições!A:J");
+  const row = rows.find((r, i) => i > 0 && String(r[0]) === String(id));
+  if (!row) return json({ message: "Inscrição não encontrada." }, 404);
+  const mpOrderId = row[7];
+  if (!mpOrderId) return json({ status: row[6] || "PENDENTE" });
+  const order = await getOrder(env, mpOrderId);
+  const paid = isPaid(order);
+  if (paid && row[6] !== "PAGO") await updateRegistrationPaid(env, id, mpOrderId, "PAGO");
+  return json({ status: paid ? "PAGO" : (order?.status || row[6] || "PENDENTE") });
+}
+
+async function newPix(id, env) {
+  if (inscricoesEncerradas()) return json({ success: false, message: "O prazo para gerar pagamentos PIX foi encerrado em 17/12/2026." }, 403);
+  const rows = await sheetGet(env, "Inscrições!A:J");
+  const row = rows.find((r, i) => i > 0 && String(r[0]) === String(id));
+  if (!row) throw new Error("Inscrição não encontrada.");
+  if (row[6] === "PAGO") throw new Error("Esta inscrição já está paga.");
+  const mp = await createMpOrder(env, id, Number(row[5]), { email: "cwplayeventos@gmail.com" });
+  const index = rows.findIndex(r => String(r[0]) === String(id));
+  await sheetUpdate(env, "Inscrições!H" + (index + 1) + ":I" + (index + 1), [[mp.orderId, mp.paymentId]]);
+  return json({ success: true, registrationId: id, total: Number(row[5]), ...mp });
+}
+
+async function handleWebhook(request, env, url) {
+  const raw = await request.text();
+  let body = {};
+  try { body = JSON.parse(raw); } catch {}
+  const secret = env.MERCADOPAGO_WEBHOOK_SECRET;
+  if (secret) {
+    const signature = request.headers.get("x-signature") || "";
+    const requestId = request.headers.get("x-request-id") || "";
+    const dataId = String(url.searchParams.get("data.id") || body?.data?.id || "").toLowerCase();
+    const ts = (signature.match(/(?:^|,)ts=([^,]+)/) || [])[1];
+    const received = (signature.match(/(?:^|,)v1=([^,]+)/) || [])[1];
+    if (!ts || !received || !requestId || !dataId) return new Response(null, { status: 401, headers: corsHeaders });
+    const manifest = "id:" + dataId + ";request-id:" + requestId + ";ts:" + ts + ";";
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(manifest));
+    const expected = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+    if (expected.length !== received.length || !crypto.subtle.timingSafeEqual) {
+      if (expected !== received) return new Response(null, { status: 401, headers: corsHeaders });
+    } else {
+      const a = new TextEncoder().encode(expected), b = new TextEncoder().encode(received);
+      if (a.length !== b.length || !a.every((v, i) => v === b[i])) return new Response(null, { status: 401, headers: corsHeaders });
+    }
+  }
+  const orderId = body?.data?.id || url.searchParams.get("data.id");
+  if (!orderId) return new Response(null, { status: 200, headers: corsHeaders });
+  const order = await getOrder(env, orderId);
+  if (!isPaid(order) || !order?.external_reference) return new Response(null, { status: 200, headers: corsHeaders });
+  await updateRegistrationPaid(env, order.external_reference, orderId, "PAGO");
+  return new Response(null, { status: 200, headers: corsHeaders });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+    try {
+      if (url.pathname === "/api/health" && request.method === "GET") {
+        return json({ ok: true, service: "guerreiros-baca", version: API_VERSION, mercadopago: String(env.MERCADOPAGO_SANDBOX || "true").toLowerCase() === "true" ? "sandbox" : "production" });
+      }
+      if (url.pathname === "/api/registrations" && request.method === "POST") {
+        return await createRegistration(request, env);
+      }
+      const statusMatch = url.pathname.match(/^\/api\/registrations\/([^/]+)\/status$/);
+      if (statusMatch && request.method === "GET") return await registrationStatus(decodeURIComponent(statusMatch[1]), env);
+      const pixMatch = url.pathname.match(/^\/api\/registrations\/([^/]+)\/pix$/);
+      if (pixMatch && request.method === "POST") return await newPix(decodeURIComponent(pixMatch[1]), env);
+      if (url.pathname === "/api/webhooks/mercadopago" && request.method === "POST") {
+        return await handleWebhook(request, env, url);
+      }
+      return json({ success: false, message: "Rota não encontrada." }, 404);
+    } catch (error) {
+      console.error("Worker corrida:", error?.stack || error);
+      return json({ success: false, message: error?.message || "Erro interno do servidor." }, 400);
+    }
+  }
+};

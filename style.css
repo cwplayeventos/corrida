@@ -774,3 +774,24 @@ footer span { color: #aaa; }
   .terms-frame { height:48vh; }
   .terms-actions button { width:100%; }
 }
+
+/* REGULAMENTO EM HTML: SEM DEPENDÊNCIA DE PDF EXTERNO */
+.regulation-document { margin-top:28px; padding:clamp(20px,4vw,42px); background:#fff; border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); }
+.regulation-document h3 { margin:30px 0 12px; color:var(--accent-dark); font-size:17px; }
+.regulation-document p { margin:10px 0; color:#3e3531; line-height:1.65; }
+.regulation-meta { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; padding:18px; margin-bottom:25px; background:#fff5ee; border-radius:12px; }
+.regulation-meta div strong,.regulation-meta div span,.regulation-signature span { display:block; }
+.regulation-meta strong { color:var(--accent-dark); font-size:11px; letter-spacing:1px; }
+.regulation-meta span { font-weight:700; margin-top:4px; }
+.prize-table { width:100%; border-collapse:collapse; margin:16px 0 24px; }
+.prize-table th,.prize-table td { padding:12px 14px; border:1px solid var(--line); text-align:left; }
+.prize-table th { background:#fff5ee; color:var(--accent-dark); }
+.regulation-signature { margin-top:32px; padding-top:22px; border-top:1px solid var(--line); text-align:center; }
+.regulation-signature strong { display:block; }
+.regulation-signature span { color:var(--muted); margin-top:5px; }
+.terms-dialog { overflow:auto; }
+.terms-dialog-content { max-height:90vh; overflow:auto; }
+.terms-regulation-copy { max-height:48vh; overflow:auto; padding:14px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+.terms-regulation-copy .regulation-meta { grid-template-columns:1fr; }
+.terms-regulation-copy .regulation-document { margin:0; padding:8px; border:0; box-shadow:none; }
+@media(max-width:700px) { .regulation-meta { grid-template-columns:1fr; } }

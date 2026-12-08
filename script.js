@@ -380,6 +380,10 @@ function startPolling() {
           "Pagamento identificado automaticamente.";
 
         document.getElementById("paidBox").classList.remove("hidden");
+        document.getElementById("paidBox").scrollIntoView({
+  behavior: "smooth",
+  block: "center"
+});
         document.getElementById("newPixBtn").classList.add("hidden");
       }
     } catch (e) {}

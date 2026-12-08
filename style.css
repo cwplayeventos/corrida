@@ -748,3 +748,29 @@ footer span { color: #aaa; }
     opacity: 0.15 !important;
   }
 }
+
+
+/* REGULAMENTO E ACEITE */
+.nav-links { display:flex; align-items:center; gap:18px; }
+.nav-link { color:#fff; text-decoration:none; font-weight:800; font-size:13px; }
+.regulation-container { max-width:1000px; }
+.regulation-actions { display:flex; gap:12px; flex-wrap:wrap; margin:22px 0; }
+.regulation-frame { width:100%; height:720px; border:1px solid var(--line); border-radius:14px; background:#fff; }
+.regulation-note { color:var(--muted); font-size:13px; }
+.terms-dialog { width:min(900px,calc(100% - 28px)); max-width:900px; max-height:92vh; padding:0; border:0; border-radius:18px; box-shadow:0 20px 70px rgba(0,0,0,.4); }
+.terms-dialog::backdrop { background:rgba(12,5,3,.78); }
+.terms-dialog-content { padding:26px; }
+.terms-dialog-content h2 { margin:0 0 10px; font-size:clamp(24px,4vw,34px); }
+.terms-frame { width:100%; height:min(52vh,520px); border:1px solid var(--line); border-radius:10px; background:#fff; }
+.terms-check { display:flex; align-items:flex-start; gap:10px; margin:18px 0 8px; font-weight:700; font-size:14px; }
+.terms-check input { margin-top:3px; width:18px; height:18px; flex:0 0 auto; }
+.terms-actions { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; }
+.terms-actions button:disabled { opacity:.45; cursor:not-allowed; }
+@media(max-width:800px) {
+  .nav-links { gap:10px; }
+  .nav-link { font-size:11px; }
+  .regulation-frame { height:560px; }
+  .terms-dialog-content { padding:18px; }
+  .terms-frame { height:48vh; }
+  .terms-actions button { width:100%; }
+}

@@ -795,3 +795,76 @@ footer span { color: #aaa; }
 .terms-regulation-copy .regulation-meta { grid-template-columns:1fr; }
 .terms-regulation-copy .regulation-document { margin:0; padding:8px; border:0; box-shadow:none; }
 @media(max-width:700px) { .regulation-meta { grid-template-columns:1fr; } }
+
+
+/* AJUSTE DO MODAL: somente o regulamento deve rolar */
+.terms-dialog {
+  width: min(900px, calc(100% - 24px));
+  max-width: 900px;
+  height: min(92vh, 820px);
+  max-height: 92vh;
+  overflow: hidden;
+}
+.terms-dialog-content {
+  box-sizing: border-box;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: clamp(14px, 3vw, 26px);
+}
+.terms-dialog-content > p,
+.terms-dialog-content > h2,
+.terms-check,
+.terms-actions {
+  flex: 0 0 auto;
+}
+.terms-regulation-copy {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.terms-regulation-copy .regulation-document {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.terms-regulation-copy table {
+  max-width: 100%;
+}
+.terms-check {
+  margin: 12px 0 8px;
+}
+.terms-actions {
+  padding-top: 8px;
+}
+@media (max-width: 700px) {
+  .terms-dialog {
+    width: calc(100% - 16px);
+    height: 94vh;
+    max-height: 94vh;
+    margin: auto;
+  }
+  .terms-dialog-content {
+    padding: 12px;
+  }
+  .terms-dialog-content h2 {
+    font-size: 21px;
+  }
+  .terms-regulation-copy {
+    padding: 10px;
+  }
+  .terms-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .terms-actions button {
+    width: 100%;
+  }
+}

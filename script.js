@@ -1,5 +1,6 @@
 
 const API_URL = "https://corrida.cwplayeventos.workers.dev/api";
+const REGULATION_VERSION = "2026-12-08-v1";
 const INSCRICOES_ENCERRAM_EM = new Date("2026-12-18T00:00:00-03:00");
 const KIT_COMPLETO_ENCERRA_EM = new Date("2026-12-15T00:00:00-03:00");
 const inscricoesEncerradas = () => Date.now() >= INSCRICOES_ENCERRAM_EM.getTime();
@@ -41,7 +42,8 @@ const state = {
   participants: [],
   payment: null,
   timer: null,
-  poll: null
+  poll: null,
+  termsAccepted: false
 };
 
 const money = v =>
@@ -265,6 +267,16 @@ async function createPayment(e) {
     return;
   }
 
+  if (!state.termsAccepted) {
+    const dialog = document.getElementById("termsDialog");
+    document.getElementById("acceptTerms").checked = false;
+    document.getElementById("confirmTerms").disabled = true;
+    document.getElementById("termsMessage").textContent = "";
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else document.getElementById("termsDialog").setAttribute("open", "");
+    return;
+  }
+
   if (!API_URL || API_URL.includes("COLE_AQUI")) {
     document.getElementById("formMessage").textContent =
       "Configure a URL do backend no script.js.";
@@ -288,7 +300,8 @@ async function createPayment(e) {
           whatsapp: document.getElementById("responsibleWhatsapp").value.trim(),
           email: document.getElementById("responsibleEmail").value.trim()
         },
-        participants: state.participants
+        participants: state.participants,
+        terms: { accepted: true, version: REGULATION_VERSION }
       })
     });
 
@@ -414,6 +427,23 @@ document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("registrationForm");
   const submitBtn = document.getElementById("submitBtn");
   const newPixBtn = document.getElementById("newPixBtn");
+  const termsDialog = document.getElementById("termsDialog");
+  const termsCheckbox = document.getElementById("acceptTerms");
+  const confirmTermsBtn = document.getElementById("confirmTerms");
+
+  termsCheckbox.onchange = () => {
+    confirmTermsBtn.disabled = !termsCheckbox.checked;
+  };
+  document.getElementById("cancelTerms").onclick = () => {
+    termsDialog.close();
+    state.termsAccepted = false;
+  };
+  confirmTermsBtn.onclick = () => {
+    if (!termsCheckbox.checked) return;
+    state.termsAccepted = true;
+    termsDialog.close();
+    form.requestSubmit();
+  };
 
   plusBtn.onclick = () => qty(1);
   minusBtn.onclick = () => qty(-1);

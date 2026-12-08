@@ -162,6 +162,18 @@ async function appendRegistration(env, registration, participants) {
   ]));
 }
 
+function parseSheetAmount(value) {
+  if (typeof value === "number") return value;
+
+  const normalized = String(value ?? "")
+    .trim()
+    .replace(/[^\d,.-]/g, "")
+    .replace(/\./g, "")
+    .replace(",", ".");
+
+  const amount = Number(normalized);
+  return Number.isFinite(amount) ? amount : 0;
+}
 async function sendRegistrationConfirmation(env, registrationId, row) {
   if (!env.GOOGLE_APPS_SCRIPT_URL || !env.GOOGLE_APPS_SCRIPT_TOKEN) {
     throw new Error("Configure GOOGLE_APPS_SCRIPT_URL e GOOGLE_APPS_SCRIPT_TOKEN antes de ativar o envio de confirmações.");
@@ -179,7 +191,7 @@ async function sendRegistrationConfirmation(env, registrationId, row) {
       token: env.GOOGLE_APPS_SCRIPT_TOKEN,
       registrationId,
       email,
-      total: Number(row[5] || 0),
+     total: parseSheetAmount(row[5]),
       participants
     })
   });

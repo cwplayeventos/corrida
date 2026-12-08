@@ -145,11 +145,13 @@ async function sheetUpdate(env, range, values) {
 
 async function appendRegistration(env, registration, participants) {
   const now = new Date().toISOString();
-  await sheetAppend(env, "Inscrições!A:J", [[
+  await sheetAppend(env, "Inscrições!A:N", [[
     registration.id, now, registration.responsible.name,
     registration.responsible.whatsapp, participants.length,
     registration.total, "PENDENTE", registration.mpOrderId || "",
-    registration.pixId || "", now
+    registration.pixId || "", now,
+    registration.responsible.email || "", "SIM",
+    registration.termsVersion, registration.termsAcceptedAt
   ]]);
   await sheetAppend(env, "Participantes!A:K", participants.map((p, i) => [
     registration.id + "-" + String(i + 1).padStart(2, "0"),
@@ -252,6 +254,14 @@ async function createRegistration(request, env) {
   const body = await request.json();
   const responsible = body?.responsible;
   const participants = body?.participants;
+  const terms = body?.terms;
+  if (terms?.accepted !== true || terms?.version !== "2026-12-08-v1") {
+    return json({ success: false, message: "É necessário ler e aceitar a versão vigente do regulamento antes de gerar o PIX." }, 400);
+  }
+  const email = clean(responsible?.email);
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    return json({ success: false, message: "Informe um e-mail válido para receber a confirmação da inscrição." }, 400);
+  }
   if (!responsible?.name || !responsible?.whatsapp) throw new Error("Informe o responsável e o WhatsApp.");
   if (!Array.isArray(participants) || participants.length < 1 || participants.length > 20) throw new Error("Quantidade de participantes inválida.");
   const normalized = participants.map(p => ({
@@ -274,7 +284,9 @@ async function createRegistration(request, env) {
   const mp = await createMpOrder(env, id, total, { email: clean(responsible.email) });
   const registration = {
     id,
-    responsible: { name: clean(responsible.name), whatsapp: clean(responsible.whatsapp) },
+    responsible: { name: clean(responsible.name), whatsapp: clean(responsible.whatsapp), email },
+    termsVersion: terms.version,
+    termsAcceptedAt: new Date().toISOString(),
     total, mpOrderId: mp.orderId, pixId: mp.paymentId
   };
   await appendRegistration(env, registration, normalized);

@@ -358,7 +358,7 @@ async function registrationStatus(id, env) {
   if (!mpOrderId) return json({ status: row[6] || "PENDENTE" });
   const order = await getOrder(env, mpOrderId);
   const paid = isPaid(order);
-  if (paid && row[6] !== "PAGO") await updateRegistrationPaid(env, id, mpOrderId, "PAGO");
+  if (paid) await updateRegistrationPaid(env, id, mpOrderId, "PAGO");
   return json({ status: paid ? "PAGO" : (order?.status || row[6] || "PENDENTE") });
 }
 

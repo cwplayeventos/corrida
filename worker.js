@@ -78,7 +78,7 @@ async function googleAccessToken(env) {
   const now = Math.floor(Date.now() / 1000);
   const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claim = base64url(JSON.stringify({
-    iss: env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
+    iss: String(env.GOOGLE_SERVICE_ACCOUNT_EMAIL).trim().replace(/^['"]|['"]$/g, ""),
     scope: "https://www.googleapis.com/auth/spreadsheets",
     aud: "https://oauth2.googleapis.com/token",
     iat: now,

@@ -189,6 +189,19 @@ async function mpRequest(env, path, options = {}) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    const requestId = response.headers.get("x-request-id") ||
+      response.headers.get("x-correlation-id") ||
+      response.headers.get("x-meli-session-id") ||
+      "";
+    const errorDetails = Array.isArray(data.errors)
+      ? data.errors.map(item => {
+          if (typeof item === "string") return item;
+          const nested = Array.isArray(item?.details)
+            ? item.details.map(detail => typeof detail === "string" ? detail : JSON.stringify(detail)).join("; ")
+            : "";
+          return [item?.code, item?.message, nested].filter(Boolean).join(": ");
+        }).filter(Boolean).join(" | ")
+      : "";
     const causes = Array.isArray(data.cause)
       ? data.cause.map(item => item?.description || item?.code || JSON.stringify(item)).filter(Boolean).join("; ")
       : "";
@@ -196,9 +209,21 @@ async function mpRequest(env, path, options = {}) {
       data.message,
       data.error,
       data.status_detail,
+      errorDetails,
       causes
     ].filter(Boolean).join(" | ") || JSON.stringify(data) || String(response.status);
-    throw new Error("Mercado Pago HTTP " + response.status + ": " + detail);
+
+    console.error("Mercado Pago API error:", JSON.stringify({
+      path,
+      status: response.status,
+      requestId: requestId || null,
+      error: data
+    }));
+
+    throw new Error(
+      "Mercado Pago HTTP " + response.status + ": " + detail +
+      (requestId ? " | Referência: " + requestId : " | Sem x-request-id na resposta")
+    );
   }
   return data;
 }

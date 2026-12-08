@@ -191,7 +191,7 @@ async function sendRegistrationConfirmation(env, registrationId, row) {
 }
 
 async function updateRegistrationPaid(env, id, mpOrderId, status) {
-  const rows = await sheetGet(env, "Inscrições!A:J");
+  const rows = await sheetGet(env, "Inscrições!A:K");
   const index = rows.findIndex((row, i) => i > 0 && String(row[0]) === String(id));
   if (index < 1) return;
   await sheetUpdate(env, "Inscrições!G" + (index + 1) + ":J" + (index + 1), [[

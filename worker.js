@@ -162,6 +162,130 @@ async function appendRegistration(env, registration, participants) {
   ]));
 }
 
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+async function gmailAccessToken(env) {
+  if (!env.GOOGLE_OAUTH_CLIENT_ID || !env.GOOGLE_OAUTH_CLIENT_SECRET || !env.GOOGLE_OAUTH_REFRESH_TOKEN) {
+    throw new Error("Autorização do Gmail ainda não configurada no Worker.");
+  }
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: env.GOOGLE_OAUTH_CLIENT_ID,
+      client_secret: env.GOOGLE_OAUTH_CLIENT_SECRET,
+      refresh_token: env.GOOGLE_OAUTH_REFRESH_TOKEN,
+      grant_type: "refresh_token"
+    })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) {
+    throw new Error("Falha ao renovar autorização do Gmail: " + (data.error_description || data.error || response.status));
+  }
+  return data.access_token;
+}
+
+async function sendGmailMessage(accessToken, recipient, html) {
+  const raw = [
+    "From: cwplayeventos@gmail.com",
+    "To: " + recipient,
+    "Subject: Pagamento confirmado - Corrida Beneficente Guerreiros do Baca",
+    "MIME-Version: 1.0",
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: 8bit",
+    "",
+    html
+  ].join("\r\n");
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + accessToken,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ raw: base64url(raw) })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error("Gmail API HTTP " + response.status + ": " + (data.error?.message || "não foi possível enviar a confirmação."));
+  }
+  return data;
+}
+
+async function sendPaymentConfirmation(env, id) {
+  const required = [
+    env.GOOGLE_OAUTH_CLIENT_ID,
+    env.GOOGLE_OAUTH_CLIENT_SECRET,
+    env.GOOGLE_OAUTH_REFRESH_TOKEN
+  ];
+  if (required.some(value => !value)) {
+    throw new Error("Credenciais OAuth do Gmail ausentes.");
+  }
+
+  const rows = await sheetGet(env, "Inscrições!A:N");
+  const row = rows.find((r, i) => i > 0 && String(r[0]) === String(id));
+  if (!row) throw new Error("Inscrição não encontrada para envio do e-mail.");
+  const recipient = clean(row[10]);
+  if (!recipient) throw new Error("E-mail do responsável não encontrado na inscrição.");
+
+  const participants = await sheetGet(env, "Participantes!A:K");
+  const list = participants
+    .filter((p, i) => i > 0 && String(p[1]) === String(id))
+    .map(p => ({
+      name: escapeHtml(p[2]),
+      mode: escapeHtml(p[4]),
+      distance: escapeHtml(p[5]),
+      kit: escapeHtml(p[6]),
+      shirt: clean(p[7]) ? " — Camiseta: " + escapeHtml(p[7]) : ""
+    }));
+  if (!list.length) throw new Error("Nenhum participante encontrado para a inscrição.");
+
+  const accessToken = await gmailAccessToken(env);
+  const lockId = env.EMAIL_DELIVERY_LOCK.idFromName(String(id));
+  const lock = env.EMAIL_DELIVERY_LOCK.get(lockId);
+  const claimResponse = await lock.fetch("https://email-lock/claim", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ registrationId: String(id), action: "claim" })
+  });
+  const claim = await claimResponse.json();
+  if (!claim.claimed) return { sent: false, reason: "already_claimed" };
+
+  const participantHtml = list.map(p =>
+    "<li><strong>" + p.name + "</strong> — " + p.mode + ", " + p.distance +
+    " — " + p.kit + p.shirt + "</li>"
+  ).join("");
+
+  const total = Number(row[5] || 0).toLocaleString("pt-BR", {
+    style: "currency", currency: "BRL"
+  });
+  const responsibleName = escapeHtml(row[2] || "participante");
+  const html = "<!doctype html><html lang=\"pt-BR\"><body style=\"font-family:Arial,sans-serif;color:#222;line-height:1.5\">" +
+    "<h2>Pagamento confirmado!</h2>" +
+    "<p>Olá, " + responsibleName + ".</p>" +
+    "<p>O pagamento da inscrição <strong>" + escapeHtml(id) + "</strong> foi identificado. " +
+    "Sua inscrição na <strong>II Corrida Beneficente Guerreiros do Baca</strong> está confirmada.</p>" +
+    "<p><strong>Valor confirmado:</strong> " + total + "</p>" +
+    "<p><strong>Participantes inscritos:</strong></p><ul>" + participantHtml + "</ul>" +
+    "<p><strong>Data:</strong> 20 de dezembro de 2026<br>" +
+    "<strong>Horário:</strong> 7h30<br><strong>Local:</strong> Parque Atuba — Curitiba/PR</p>" +
+    "<p>Guarde este e-mail como comprovante da confirmação. Agradecemos por participar e apoiar esta iniciativa beneficente!</p>" +
+    "<p>Atenciosamente,<br><strong>Clube de Desbravadores Guerreiros do Baca</strong></p>" +
+    "</body></html>";
+
+  await sendGmailMessage(accessToken, recipient, html);
+  await lock.fetch("https://email-lock/complete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ registrationId: String(id), action: "complete" })
+  });
+  console.log("Confirmação de pagamento enviada para inscrição:", id);
+  return { sent: true };
+}
+
 async function updateRegistrationPaid(env, id, mpOrderId, status) {
   const rows = await sheetGet(env, "Inscrições!A:J");
   const index = rows.findIndex((row, i) => i > 0 && String(row[0]) === String(id));
@@ -173,6 +297,13 @@ async function updateRegistrationPaid(env, id, mpOrderId, status) {
   for (let i = 1; i < participants.length; i++) {
     if (String(participants[i][1]) === String(id)) {
       await sheetUpdate(env, "Participantes!J" + (i + 1), [[status]]);
+    }
+  }
+  if (status === "PAGO") {
+    try {
+      await sendPaymentConfirmation(env, id);
+    } catch (error) {
+      console.error("Falha no e-mail de confirmação da inscrição " + id + ":", error?.message || error);
     }
   }
 }
@@ -327,7 +458,17 @@ async function registrationStatus(id, env) {
   if (!mpOrderId) return json({ status: row[6] || "PENDENTE" });
   const order = await getOrder(env, mpOrderId);
   const paid = isPaid(order);
-  if (paid && row[6] !== "PAGO") await updateRegistrationPaid(env, id, mpOrderId, "PAGO");
+  if (paid) {
+    if (row[6] !== "PAGO") {
+      await updateRegistrationPaid(env, id, mpOrderId, "PAGO");
+    } else {
+      try {
+        await sendPaymentConfirmation(env, id);
+      } catch (error) {
+        console.error("Falha no e-mail de confirmação da inscrição " + id + ":", error?.message || error);
+      }
+    }
+  }
   return json({ status: paid ? "PAGO" : (order?.status || row[6] || "PENDENTE") });
 }
 
@@ -380,7 +521,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
     try {
       if (url.pathname === "/api/health" && request.method === "GET") {
-        return json({ ok: true, service: "guerreiros-baca", version: API_VERSION, mercadopago: String(env.MERCADOPAGO_SANDBOX || "true").toLowerCase() === "true" ? "sandbox" : "production", diagnostics: { mercadopagoTokenConfigured: Boolean(env.MERCADOPAGO_ACCESS_TOKEN), googleEmailConfigured: Boolean(env.GOOGLE_SERVICE_ACCOUNT_EMAIL), googlePrivateKeyConfigured: Boolean(env.GOOGLE_PRIVATE_KEY), googleSheetIdConfigured: Boolean(env.GOOGLE_SHEET_ID) } });
+        return json({ ok: true, service: "guerreiros-baca", version: API_VERSION, mercadopago: String(env.MERCADOPAGO_SANDBOX || "true").toLowerCase() === "true" ? "sandbox" : "production", diagnostics: { mercadopagoTokenConfigured: Boolean(env.MERCADOPAGO_ACCESS_TOKEN), googleEmailConfigured: Boolean(env.GOOGLE_SERVICE_ACCOUNT_EMAIL), googlePrivateKeyConfigured: Boolean(env.GOOGLE_PRIVATE_KEY), googleSheetIdConfigured: Boolean(env.GOOGLE_SHEET_ID), gmailOAuthConfigured: Boolean(env.GOOGLE_OAUTH_CLIENT_ID && env.GOOGLE_OAUTH_CLIENT_SECRET && env.GOOGLE_OAUTH_REFRESH_TOKEN), emailLockConfigured: Boolean(env.EMAIL_DELIVERY_LOCK) } });
       }
       if (url.pathname === "/api/registrations" && request.method === "POST") {
         return await createRegistration(request, env);
@@ -399,3 +540,34 @@ export default {
     }
   }
 };
+
+
+export class EmailDeliveryLock {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+  }
+
+  async fetch(request) {
+    if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
+    const body = await request.json().catch(() => ({}));
+    if (!body.registrationId || !["claim", "complete"].includes(body.action)) {
+      return Response.json({ error: "Invalid request" }, { status: 400 });
+    }
+    const key = "confirmation:" + String(body.registrationId);
+    const result = await this.state.storage.transaction(async txn => {
+      const current = await txn.get(key);
+      if (body.action === "claim") {
+        if (current) return { claimed: false, status: current };
+        await txn.put(key, "claimed");
+        return { claimed: true, status: "claimed" };
+      }
+      if (current === "claimed") {
+        await txn.put(key, "sent");
+        return { claimed: false, status: "sent" };
+      }
+      return { claimed: false, status: current || "missing" };
+    });
+    return Response.json(result);
+  }
+}

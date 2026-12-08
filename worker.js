@@ -1,4 +1,4 @@
-const API_VERSION = "1.0";
+const API_VERSION = "1.1";
 const FRONTEND_ORIGIN = "https://cwplayeventos.github.io";
 const INSCRICOES_ENCERRAM_EM = new Date("2026-12-18T00:00:00-03:00");
 const KIT_COMPLETO_ENCERRA_EM = new Date("2026-12-15T00:00:00-03:00");
@@ -145,6 +145,7 @@ async function sheetUpdate(env, range, values) {
 
 async function appendRegistration(env, registration, participants) {
   const now = new Date().toISOString();
+  await sheetUpdate(env, "Inscrições!K1:N1", [["E-mail do responsável", "Aceite do regulamento", "Versão do regulamento", "Data/hora do aceite"]]);
   await sheetAppend(env, "Inscrições!A:N", [[
     registration.id, now, registration.responsible.name,
     registration.responsible.whatsapp, participants.length,

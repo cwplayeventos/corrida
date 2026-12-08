@@ -210,7 +210,9 @@ async function sendGmailMessage(accessToken, recipient, html) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error("Gmail API HTTP " + response.status + ": " + (data.error?.message || "não foi possível enviar a confirmação."));
+    const error = new Error("Gmail API HTTP " + response.status + ": " + (data.error?.message || "não foi possível enviar a confirmação."));
+    error.deliveryRejected = true;
+    throw error;
   }
   return data;
 }
@@ -276,7 +278,20 @@ async function sendPaymentConfirmation(env, id) {
     "<p>Atenciosamente,<br><strong>Clube de Desbravadores Guerreiros do Baca</strong></p>" +
     "</body></html>";
 
-  await sendGmailMessage(accessToken, recipient, html);
+  try {
+    await sendGmailMessage(accessToken, recipient, html);
+  } catch (error) {
+    // A resposta HTTP negativa confirma que a mensagem não foi aceita; libera para nova tentativa.
+    // Erros de rede permanecem bloqueados para evitar duplicidade em caso de resposta perdida.
+    if (error?.deliveryRejected) {
+      await lock.fetch("https://email-lock/release", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ registrationId: String(id), action: "release" })
+      });
+    }
+    throw error;
+  }
   await lock.fetch("https://email-lock/complete", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -551,7 +566,7 @@ export class EmailDeliveryLock {
   async fetch(request) {
     if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
     const body = await request.json().catch(() => ({}));
-    if (!body.registrationId || !["claim", "complete"].includes(body.action)) {
+    if (!body.registrationId || !["claim", "complete", "release"].includes(body.action)) {
       return Response.json({ error: "Invalid request" }, { status: 400 });
     }
     const key = "confirmation:" + String(body.registrationId);
@@ -562,9 +577,13 @@ export class EmailDeliveryLock {
         await txn.put(key, "claimed");
         return { claimed: true, status: "claimed" };
       }
-      if (current === "claimed") {
+      if (current === "claimed" && body.action === "complete") {
         await txn.put(key, "sent");
         return { claimed: false, status: "sent" };
+      }
+      if (current === "claimed" && body.action === "release") {
+        await txn.delete(key);
+        return { claimed: false, status: "released" };
       }
       return { claimed: false, status: current || "missing" };
     });

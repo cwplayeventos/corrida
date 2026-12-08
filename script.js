@@ -269,6 +269,7 @@ async function createPayment(e) {
 
   if (!state.termsAccepted) {
     const dialog = document.getElementById("termsDialog");
+    document.getElementById("termsRegulationCopy").innerHTML = document.getElementById("regulationContent").innerHTML;
     document.getElementById("acceptTerms").checked = false;
     document.getElementById("confirmTerms").disabled = true;
     document.getElementById("termsMessage").textContent = "";

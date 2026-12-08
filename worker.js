@@ -260,7 +260,7 @@ async function createRegistration(request, env) {
     return json({ success: false, message: "É necessário ler e aceitar a versão vigente do regulamento antes de gerar o PIX." }, 400);
   }
   const email = clean(responsible?.email);
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return json({ success: false, message: "Informe um e-mail válido para receber a confirmação da inscrição." }, 400);
   }
   if (!responsible?.name || !responsible?.whatsapp) throw new Error("Informe o responsável e o WhatsApp.");

@@ -162,8 +162,36 @@ async function appendRegistration(env, registration, participants) {
   ]));
 }
 
+async function sendRegistrationConfirmation(env, registrationId, row) {
+  if (!env.GOOGLE_APPS_SCRIPT_URL || !env.GOOGLE_APPS_SCRIPT_TOKEN) {
+    throw new Error("Configure GOOGLE_APPS_SCRIPT_URL e GOOGLE_APPS_SCRIPT_TOKEN antes de ativar o envio de confirmações.");
+  }
+  const email = clean(row[10]);
+  if (!email) throw new Error("E-mail do responsável não encontrado na inscrição " + registrationId + ".");
+  const participantRows = await sheetGet(env, "Participantes!A:K");
+  const participants = participantRows
+    .filter((p, i) => i > 0 && String(p[1]) === String(registrationId))
+    .map(p => ({ name: clean(p[2]), distance: clean(p[5]), kit: clean(p[6]) }));
+  const response = await fetch(env.GOOGLE_APPS_SCRIPT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      token: env.GOOGLE_APPS_SCRIPT_TOKEN,
+      registrationId,
+      email,
+      total: Number(row[5] || 0),
+      participants
+    })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.ok !== true) {
+    throw new Error("Falha ao enviar confirmação por e-mail: " + (result.error || response.status));
+  }
+  console.log("Confirmação de inscrição processada:", registrationId, result.alreadySent ? "já enviada" : "enviada");
+}
+
 async function updateRegistrationPaid(env, id, mpOrderId, status) {
-  const rows = await sheetGet(env, "Inscrições!A:J");
+  const rows = await sheetGet(env, "Inscrições!A:K");
   const index = rows.findIndex((row, i) => i > 0 && String(row[0]) === String(id));
   if (index < 1) return;
   await sheetUpdate(env, "Inscrições!G" + (index + 1) + ":J" + (index + 1), [[
@@ -174,6 +202,9 @@ async function updateRegistrationPaid(env, id, mpOrderId, status) {
     if (String(participants[i][1]) === String(id)) {
       await sheetUpdate(env, "Participantes!J" + (i + 1), [[status]]);
     }
+  }
+  if (status === "PAGO") {
+    await sendRegistrationConfirmation(env, id, rows[index]);
   }
 }
 
@@ -327,7 +358,7 @@ async function registrationStatus(id, env) {
   if (!mpOrderId) return json({ status: row[6] || "PENDENTE" });
   const order = await getOrder(env, mpOrderId);
   const paid = isPaid(order);
-  if (paid && row[6] !== "PAGO") await updateRegistrationPaid(env, id, mpOrderId, "PAGO");
+  if (paid) await updateRegistrationPaid(env, id, mpOrderId, "PAGO");
   return json({ status: paid ? "PAGO" : (order?.status || row[6] || "PENDENTE") });
 }
 

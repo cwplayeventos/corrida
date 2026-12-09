@@ -209,7 +209,51 @@ function renderDashboard(data) {
     money(summary.revenue);
 
   renderRegistrations();
+  populateParticipantFilters();
   renderParticipants();
+}
+
+function populateParticipantFilters() {
+  const participants = dashboardData?.participants || [];
+
+  const filters = [
+    {
+      id: "participantKit",
+      field: "kit",
+      placeholder: "Todos os kits"
+    },
+    {
+      id: "participantDistance",
+      field: "distance",
+      placeholder: "Todas as distâncias"
+    },
+    {
+      id: "participantMode",
+      field: "mode",
+      placeholder: "Todas as modalidades"
+    }
+  ];
+
+  filters.forEach(filter => {
+    const select = $(filter.id);
+    const selected = select.value;
+
+    const values = [...new Set(
+      participants
+        .map(item => String(item[filter.field] || "").trim())
+        .filter(Boolean)
+    )].sort((a, b) => a.localeCompare(b, "pt-BR"));
+
+    select.innerHTML =
+      `<option value="">${filter.placeholder}</option>` +
+      values.map(value =>
+        `<option value="${escapeHTML(value)}">${escapeHTML(value)}</option>`
+      ).join("");
+
+    if (values.includes(selected)) {
+      select.value = selected;
+    }
+  });
 }
 
 function renderRegistrations() {
@@ -260,6 +304,9 @@ function renderParticipants() {
     .toLowerCase();
 
   const status = $("participantStatus").value.toUpperCase();
+  const kit = $("participantKit").value;
+  const distance = $("participantDistance").value;
+  const mode = $("participantMode").value;
 
   const participants = dashboardData.participants.filter(item => {
     const matchesSearch =
@@ -270,7 +317,17 @@ function renderParticipants() {
       !status || item.status === status ||
       (status === "CANCELADO" && item.status === "CANCELLED");
 
-    return matchesSearch && matchesStatus;
+    const matchesKit = !kit || item.kit === kit;
+    const matchesDistance = !distance || item.distance === distance;
+    const matchesMode = !mode || item.mode === mode;
+
+    return (
+      matchesSearch &&
+      matchesStatus &&
+      matchesKit &&
+      matchesDistance &&
+      matchesMode
+    );
   });
 
   $("participantCount").textContent =
@@ -336,6 +393,9 @@ $("registrationStatus").addEventListener("change", renderRegistrations);
 $("participantSearch").addEventListener("input", renderParticipants);
 
 $("participantStatus").addEventListener("change", renderParticipants);
+$("participantKit").addEventListener("change", renderParticipants);
+$("participantDistance").addEventListener("change", renderParticipants);
+$("participantMode").addEventListener("change", renderParticipants);
 
 async function initializeDashboard() {
   const token = sessionStorage.getItem(TOKEN_KEY);

@@ -12,7 +12,7 @@ const KITS = {
 const corsHeaders = {
   "Access-Control-Allow-Origin": FRONTEND_ORIGIN,
   "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, x-signature, x-request-id",
+  "Access-Control-Allow-Headers": "Content-Type, x-signature, x-request-id, x-admin-password",
   "Access-Control-Max-Age": "86400",
   "Vary": "Origin"
 };
@@ -134,6 +134,72 @@ async function sheetAppend(env, range, values) {
 async function sheetGet(env, range) {
   const data = await sheetsRequest(env, "values/" + encodeURIComponent(range));
   return data.values || [];
+}
+
+function dashboardAuthorized(request, env) {
+  const configuredPassword = String(env.ADMIN_PASSWORD || "");
+  const suppliedPassword = String(request.headers.get("x-admin-password") || "");
+
+  if (!configuredPassword) {
+    return { authorized: false, unavailable: true };
+  }
+
+  return {
+    authorized:
+      suppliedPassword.length > 0 &&
+      suppliedPassword === configuredPassword,
+    unavailable: false
+  };
+}
+
+async function getDashboardData(env) {
+  const [registrationRows, participantRows] = await Promise.all([
+    sheetGet(env, "Inscrições!A:J"),
+    sheetGet(env, "Participantes!A:K")
+  ]);
+
+  const registrations = registrationRows.slice(1).map(row => ({
+    id: clean(row[0]),
+    date: clean(row[1]),
+    responsible: clean(row[2]),
+    participantCount: Number(row[4] || 0),
+    total: parseSheetAmount(row[5]),
+    status: clean(row[6]).toUpperCase()
+  }));
+
+  const participants = participantRows.slice(1).map(row => ({
+    id: clean(row[0]),
+    registrationId: clean(row[1]),
+    name: clean(row[2]),
+    mode: clean(row[4]),
+    distance: clean(row[5]),
+    kit: clean(row[6]),
+    price: parseSheetAmount(row[8]),
+    status: clean(row[9]).toUpperCase(),
+    gender: clean(row[10])
+  }));
+
+  const paid = registrations.filter(r => r.status === "PAGO");
+  const pending = registrations.filter(r =>
+    ["PENDENTE", "ACTION_REQUIRED", "IN_PROCESS"].includes(r.status)
+  );
+  const cancelled = registrations.filter(r =>
+    ["CANCELADO", "CANCELLED", "REJECTED"].includes(r.status)
+  );
+
+  return {
+    summary: {
+      registrations: registrations.length,
+      participants: participants.length,
+      paid: paid.length,
+      pending: pending.length,
+      cancelled: cancelled.length,
+      revenue: paid.reduce((sum, r) => sum + r.total, 0)
+    },
+    registrations,
+    participants,
+    updatedAt: new Date().toISOString()
+  };
 }
 
 async function sheetUpdate(env, range, values) {
@@ -428,6 +494,30 @@ export default {
       if (url.pathname === "/api/registrations" && request.method === "POST") {
         return await createRegistration(request, env);
       }
+
+      if (url.pathname === "/api/admin/dashboard" && request.method === "GET") {
+  const auth = dashboardAuthorized(request, env);
+
+  if (auth.unavailable) {
+    return json({
+      success: false,
+      message: "Acesso administrativo não configurado."
+    }, 503);
+  }
+
+  if (!auth.authorized) {
+    return json({
+      success: false,
+      message: "Senha administrativa inválida."
+    }, 401);
+  }
+
+  return json({
+    success: true,
+    data: await getDashboardData(env)
+  });
+}
+      
       const statusMatch = url.pathname.match(/^\/api\/registrations\/([^/]+)\/status$/);
       if (statusMatch && request.method === "GET") return await registrationStatus(decodeURIComponent(statusMatch[1]), env);
       const pixMatch = url.pathname.match(/^\/api\/registrations\/([^/]+)\/pix$/);

@@ -1,0 +1,195 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Painel Administrativo | Guerreiros do Baca</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <div id="loginScreen" class="login-screen">
+    <form id="loginForm" class="login-card">
+      <div class="brand-mark">GB</div>
+      <p class="eyebrow">II CORRIDA BENEFICENTE</p>
+      <h1>Guerreiros do Baca</h1>
+      <p class="muted">Painel administrativo</p>
+
+      <label for="password">Senha de acesso</label>
+      <input
+        type="password"
+        id="password"
+        placeholder="Digite sua senha"
+        autocomplete="current-password"
+        required
+      >
+
+      <button type="submit" id="loginButton">Entrar no painel</button>
+      <p id="loginMessage" class="message" role="alert"></p>
+    </form>
+  </div>
+
+  <main id="dashboardScreen" class="dashboard hidden">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark small">GB</div>
+        <div>
+          <strong>GUERREIROS DO BACA</strong>
+          <span>Painel administrativo</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <span id="lastUpdate" class="last-update">Aguardando dados...</span>
+        <button id="refreshButton" class="button-secondary">Atualizar</button>
+        <button id="logoutButton" class="button-logout">Sair</button>
+      </div>
+    </header>
+
+    <section class="page-heading">
+      <div>
+        <p class="eyebrow">EDIÇÃO DE NATAL · 20 DE DEZEMBRO DE 2026</p>
+        <h1>Visão geral</h1>
+        <p class="muted">Acompanhamento das inscrições e pagamentos.</p>
+      </div>
+      <span class="read-only"><span></span> Somente leitura</span>
+    </section>
+
+    <section class="stats-grid">
+      <article class="stat-card">
+        <span>Inscrições</span>
+        <strong id="statRegistrations">—</strong>
+        <small>Total registrado</small>
+      </article>
+
+      <article class="stat-card">
+        <span>Participantes</span>
+        <strong id="statParticipants">—</strong>
+        <small>Pessoas inscritas</small>
+      </article>
+
+      <article class="stat-card">
+        <span>Pagamentos confirmados</span>
+        <strong id="statPaid">—</strong>
+        <small>Inscrições pagas</small>
+      </article>
+
+      <article class="stat-card">
+        <span>Pendentes</span>
+        <strong id="statPending">—</strong>
+        <small>Aguardando confirmação</small>
+      </article>
+
+      <article class="stat-card revenue-card">
+        <span>Valor arrecadado</span>
+        <strong id="statRevenue">R$ —</strong>
+        <small>Total de inscrições pagas</small>
+      </article>
+
+      <article class="stat-card">
+        <span>Canceladas / rejeitadas</span>
+        <strong id="statCancelled">—</strong>
+        <small>Inscrições não confirmadas</small>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <h2>Inscrições</h2>
+          <p class="muted">Responsáveis, valores e situação dos pagamentos.</p>
+        </div>
+        <span id="registrationCount" class="count-label">0 registros</span>
+      </div>
+
+      <div class="filters">
+        <input
+          type="search"
+          id="registrationSearch"
+          placeholder="Buscar por inscrição ou responsável..."
+        >
+
+        <select id="registrationStatus">
+          <option value="">Todos os status</option>
+          <option value="PAGO">Pago</option>
+          <option value="PENDENTE">Pendente</option>
+          <option value="CANCELADO">Cancelado</option>
+          <option value="REJECTED">Rejeitado</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Inscrição</th>
+              <th>Data</th>
+              <th>Responsável</th>
+              <th>Participantes</th>
+              <th>Valor</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="registrationsTable">
+            <tr><td colspan="6" class="empty">Carregando inscrições...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <h2>Participantes</h2>
+          <p class="muted">Lista individual dos inscritos.</p>
+        </div>
+        <span id="participantCount" class="count-label">0 registros</span>
+      </div>
+
+      <div class="filters">
+        <input
+          type="search"
+          id="participantSearch"
+          placeholder="Buscar participante ou inscrição..."
+        >
+
+        <select id="participantStatus">
+          <option value="">Todos os status</option>
+          <option value="PAGO">Pago</option>
+          <option value="PENDENTE">Pendente</option>
+          <option value="CANCELADO">Cancelado</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Participante</th>
+              <th>Inscrição</th>
+              <th>Modalidade</th>
+              <th>Distância</th>
+              <th>Kit</th>
+              <th>Valor</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="participantsTable">
+            <tr><td colspan="7" class="empty">Carregando participantes...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      <span>Guerreiros do Baca · II Corrida Beneficente</span>
+      <span>Informações para consulta administrativa</span>
+    </footer>
+  </main>
+
+  <div id="errorToast" class="toast hidden" role="alert"></div>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>

@@ -2,9 +2,8 @@
 const API_URL = "https://corrida.cwplayeventos.workers.dev/api";
 const REGULATION_VERSION = "2026-12-08-v1";
 const INSCRICOES_ENCERRAM_EM = new Date("2026-12-18T00:00:00-03:00");
-const KIT_COMPLETO_ENCERRA_EM = new Date("2026-12-13T00:00:00-03:00");
 const inscricoesEncerradas = () => Date.now() >= INSCRICOES_ENCERRAM_EM.getTime();
-const kitCompletoEsgotado = () => Date.now() >= KIT_COMPLETO_ENCERRA_EM.getTime();
+const kitCompletoEsgotado = () => true;
 
 const CONFIG = {
   kits: [

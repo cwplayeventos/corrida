@@ -2,7 +2,7 @@
 const API_VERSION = "1.1";
 const FRONTEND_ORIGIN = "https://cwplayeventos.github.io";
 const INSCRICOES_ENCERRAM_EM = new Date("2026-12-18T00:00:00-03:00");
-const KIT_COMPLETO_ENCERRA_EM = new Date("2026-12-15T00:00:00-03:00");
+const KIT_COMPLETO_ENCERRA_EM = new Date("2026-12-13T00:00:00-03:00");
 
 const KITS = {
   basico: { name: "Corrida / Caminhada", price: 19.90, shirt: false },
@@ -789,7 +789,7 @@ async function createRegistration(request, env) {
   if (kitCompletoEsgotado() && normalized.some(p => p.kitId === "completo")) {
     return json({
       success: false,
-      message: "O Kit Completo está esgotado desde 15/12/2026. Selecione outro kit."
+      message: "O Kit Completo está esgotado. Selecione outro kit."
     }, 400);
   }
 

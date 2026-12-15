@@ -291,9 +291,10 @@ function renderRegistrations() {
           <td>${Number(item.participantCount || 0)}</td>
           <td>${money(item.total)}</td>
           <td>${statusBadge(item.status)}</td>
+          <td>${item.status === "PAGO" ? `<button class="button-secondary" data-send-registration="${escapeHTML(item.id)}">Enviar e-mail</button>` : "—"}</td>
         </tr>
       `).join("")
-    : `<tr><td colspan="6" class="empty">Nenhuma inscrição encontrada.</td></tr>`;
+    : `<tr><td colspan="7" class="empty">Nenhuma inscrição encontrada.</td></tr>`;
 }
 
 function renderParticipants() {
@@ -381,6 +382,42 @@ $("loginForm").addEventListener("submit", async event => {
     button.textContent = "Entrar no painel";
   }
 });
+
+$("registrationsTable").addEventListener("click", async event => {
+  const button = event.target.closest("[data-send-registration]");
+  if (!button) return;
+  const registrationId = button.dataset.sendRegistration;
+  if (!confirm("Enviar novamente o e-mail de confirmação da inscrição " + registrationId + "? O envio pode ser duplicado.")) return;
+  await sendManualConfirmation("/admin/send-paid-confirmation", { registrationId }, button);
+});
+
+$("sendAllPaidButton").addEventListener("click", async () => {
+  const count = dashboardData?.summary?.paid || 0;
+  if (!count) { showToast("Não há inscrições PAGO para enviar."); return; }
+  if (!confirm("ATENÇÃO: serão enviados e-mails para TODAS as " + count + " inscrições PAGO. Mesmo quem já recebeu poderá receber novamente. Deseja continuar?")) return;
+  await sendManualConfirmation("/admin/send-all-paid-confirmations", {}, $("sendAllPaidButton"));
+});
+
+async function sendManualConfirmation(path, payload, button) {
+  const token = sessionStorage.getItem(TOKEN_KEY);
+  if (!token) { logout(); showLogin("Sua sessão expirou. Entre novamente."); return; }
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = "Enviando...";
+  try {
+    const response = await fetch(API_URL + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+      body: JSON.stringify(payload)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.success) throw new Error(result.message || "Falha no envio.");
+    const summary = result.summary;
+    if (summary) alert("Processamento concluído.\nEncontradas: " + summary.paidFound + "\nEnviados: " + summary.sent + "\nSem e-mail: " + summary.skippedWithoutEmail + "\nErros: " + summary.errors.length);
+    else alert("E-mail enviado para a inscrição " + result.result.registrationId + "\nDestinatário: " + result.result.email);
+  } catch (error) { showToast(error.message || "Erro ao enviar e-mail."); }
+  finally { button.disabled = false; button.textContent = originalText; }
+}
 
 $("refreshButton").addEventListener("click", loadDashboard);
 

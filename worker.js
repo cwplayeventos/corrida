@@ -403,7 +403,7 @@ async function dashboardLogin(request, env) {
 
 async function getDashboardData(env) {
   const [registrationRows, participantRows] = await Promise.all([
-    sheetGet(env, "Inscrições!A:J"),
+    sheetGet(env, "Inscrições!A:K"),
     sheetGet(env, "Participantes!A:K")
   ]);
 
@@ -416,7 +416,8 @@ async function getDashboardData(env) {
       responsible: clean(row[2]),
       participantCount: Number(row[4] || 0),
       total: parseSheetAmount(row[5]),
-      status: clean(row[6]).toUpperCase()
+      status: clean(row[6]).toUpperCase(),
+      email: clean(row[10])
     }));
 
   const participants = participantRows
@@ -507,7 +508,7 @@ async function appendRegistration(env, registration, participants) {
   ]));
 }
 
-async function sendRegistrationConfirmation(env, registrationId, row) {
+async function sendRegistrationConfirmation(env, registrationId, row, forceResend = false) {
   if (!env.GOOGLE_APPS_SCRIPT_URL || !env.GOOGLE_APPS_SCRIPT_TOKEN) {
     throw new Error(
       "Configure GOOGLE_APPS_SCRIPT_URL e GOOGLE_APPS_SCRIPT_TOKEN antes de ativar o envio de confirmações."
@@ -539,6 +540,7 @@ async function sendRegistrationConfirmation(env, registrationId, row) {
       token: env.GOOGLE_APPS_SCRIPT_TOKEN,
       registrationId,
       email,
+      forceResend,
       total: parseSheetAmount(row[5]),
       participants
     })
@@ -650,6 +652,28 @@ async function resendPaidConfirmations(env) {
 // ==========================================
 // MERCADO PAGO
 // ==========================================
+
+async function forceSendPaidConfirmation(env, registrationId) {
+  const rows = await sheetGet(env, "Inscrições!A:K");
+  const row = rows.find((item, index) => index > 0 && clean(item[0]) === String(registrationId));
+  if (!row) throw new Error("Inscrição não encontrada.");
+  if (clean(row[6]).toUpperCase() !== "PAGO") throw new Error("O envio manual é permitido somente para inscrições com status PAGO.");
+  await sendRegistrationConfirmation(env, registrationId, row, true);
+  return { registrationId, email: clean(row[10]), sent: true, forced: true };
+}
+
+async function forceSendAllPaidConfirmations(env) {
+  const rows = await sheetGet(env, "Inscrições!A:K");
+  const paidRows = rows.slice(1).filter(row => clean(row[0]) && clean(row[6]).toUpperCase() === "PAGO");
+  const summary = { paidFound: paidRows.length, sent: 0, skippedWithoutEmail: 0, errors: [] };
+  for (const row of paidRows) {
+    const id = clean(row[0]);
+    if (!clean(row[10])) { summary.skippedWithoutEmail++; continue; }
+    try { await sendRegistrationConfirmation(env, id, row, true); summary.sent++; }
+    catch (error) { summary.errors.push({ registrationId: id, message: error?.message || "Falha no envio" }); }
+  }
+  return summary;
+}
 
 async function mpRequest(env, path, options = {}) {
   if (!env.MERCADOPAGO_ACCESS_TOKEN) {
@@ -1144,6 +1168,22 @@ export default {
           message: "Verificação de confirmações concluída.",
           summary
         });
+      }
+
+      if (url.pathname === "/api/admin/send-paid-confirmation" && request.method === "POST") {
+        const auth = await dashboardAuthorized(request, env);
+        if (!auth.authorized) return json({ success: false, message: "Sessão inválida ou expirada. Faça login novamente." }, auth.unavailable ? 503 : 401);
+        const body = await request.json().catch(() => ({}));
+        if (!body.registrationId) return json({ success: false, message: "Informe o número da inscrição." }, 400);
+        const result = await forceSendPaidConfirmation(env, clean(body.registrationId));
+        return json({ success: true, message: "E-mail enviado.", result });
+      }
+
+      if (url.pathname === "/api/admin/send-all-paid-confirmations" && request.method === "POST") {
+        const auth = await dashboardAuthorized(request, env);
+        if (!auth.authorized) return json({ success: false, message: "Sessão inválida ou expirada. Faça login novamente." }, auth.unavailable ? 503 : 401);
+        const summary = await forceSendAllPaidConfirmations(env);
+        return json({ success: summary.errors.length === 0, message: "Envio manual em lote concluído.", summary });
       }
 
       // CONSULTA PROTEGIDA DO DASHBOARD

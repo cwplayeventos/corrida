@@ -22,7 +22,7 @@ function doPost(e) {
     try {
       const props = PropertiesService.getScriptProperties();
       const key = "EMAIL_SENT_" + registrationId;
-      if (props.getProperty(key)) {
+      if (props.getProperty(key) && payload.forceResend !== true) {
         return output({ ok: true, alreadySent: true });
       }
 

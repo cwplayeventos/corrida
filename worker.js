@@ -558,6 +558,8 @@ async function sendRegistrationConfirmation(env, registrationId, row) {
     registrationId,
     result.alreadySent ? "já enviada" : "enviada"
   );
+
+  return { alreadySent: result.alreadySent === true };
 }
 
 async function updateRegistrationPaid(env, id, mpOrderId, status) {
@@ -595,6 +597,54 @@ async function updateRegistrationPaid(env, id, mpOrderId, status) {
   if (status === "PAGO") {
     await sendRegistrationConfirmation(env, id, rows[index]);
   }
+}
+
+// ==========================================
+// REGULARIZAÇÃO MANUAL DE E-MAILS DE CONFIRMAÇÃO
+// ==========================================
+
+async function resendPaidConfirmations(env) {
+  const rows = await sheetGet(env, "Inscrições!A:K");
+  const paidRows = rows
+    .slice(1)
+    .filter(row =>
+      clean(row[0]) &&
+      clean(row[6]).toUpperCase() === "PAGO"
+    );
+
+  const summary = {
+    paidFound: paidRows.length,
+    sent: 0,
+    alreadySent: 0,
+    skippedWithoutEmail: 0,
+    errors: []
+  };
+
+  // Execução sequencial para reduzir risco de concorrência no Apps Script.
+  for (const row of paidRows) {
+    const id = clean(row[0]);
+
+    if (!clean(row[10])) {
+      summary.skippedWithoutEmail++;
+      continue;
+    }
+
+    try {
+      const result = await sendRegistrationConfirmation(env, id, row);
+      if (result.alreadySent) {
+        summary.alreadySent++;
+      } else {
+        summary.sent++;
+      }
+    } catch (error) {
+      summary.errors.push({
+        registrationId: id,
+        message: error?.message || "Falha no envio"
+      });
+    }
+  }
+
+  return summary;
 }
 
 // ==========================================
@@ -1068,6 +1118,32 @@ export default {
       // LOGIN DO DASHBOARD
       if (url.pathname === "/api/admin/login" && request.method === "POST") {
         return await dashboardLogin(request, env);
+      }
+
+      // DISPARO MANUAL E PROTEGIDO: CONFIRMAÇÕES DE INSCRIÇÕES PAGAS
+      if (url.pathname === "/api/admin/resend-paid-confirmations" && request.method === "POST") {
+        const auth = await dashboardAuthorized(request, env);
+
+        if (auth.unavailable) {
+          return json({
+            success: false,
+            message: "Acesso administrativo não configurado."
+          }, 503);
+        }
+
+        if (!auth.authorized) {
+          return json({
+            success: false,
+            message: "Sessão inválida ou expirada. Faça login novamente."
+          }, 401);
+        }
+
+        const summary = await resendPaidConfirmations(env);
+        return json({
+          success: summary.errors.length === 0,
+          message: "Verificação de confirmações concluída.",
+          summary
+        });
       }
 
       // CONSULTA PROTEGIDA DO DASHBOARD
